@@ -1,0 +1,154 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>OxiCloud</Name>
+  <Repository>diocrafts/oxicloud:latest</Repository>
+  <Registry>https://hub.docker.com/r/diocrafts/oxicloud</Registry>
+  <Network>bridge</Network>
+  <Privileged>false</Privileged>
+  <Shell>sh</Shell>
+  <ExtraParams>--restart=unless-stopped</ExtraParams>
+
+  <Support>https://github.com/paulmeier/oxicloud-unraid/issues</Support>
+  <Project>https://github.com/AtalayaLabs/OxiCloud</Project>
+
+  <Category>Cloud: Network:Web Productivity:</Category>
+
+  <Icon>https://raw.githubusercontent.com/paulmeier/oxicloud-unraid/main/icons/oxicloud.png</Icon>
+  <TemplateURL>https://raw.githubusercontent.com/paulmeier/oxicloud-unraid/main/templates/oxicloud.xml</TemplateURL>
+
+  <WebUI>http://[IP]:[PORT:8086]</WebUI>
+
+  <!-- TAILSCALE SUPPORT (Unraid 7 native Docker integration) -->
+  <!-- Pre-declares the persistent state directory so Unraid's built-in "Use Tailscale"
+       toggle works out of the box. Without it the hook aborts with:
+         ERROR: Couldn't detect persistent Docker directory for .tailscale_state!
+       The path lives INSIDE the Storage volume below (/app/storage is mapped to appdata),
+       so the machine key and node identity survive container recreation and image updates.
+       To enable: edit the container, switch to Advanced View, toggle "Use Tailscale" on,
+       set a hostname, Apply, then click the auth link shown in the container log. -->
+  <TailscaleStateDir>/app/storage/.tailscale_state</TailscaleStateDir>
+
+  <Overview>OxiCloud is an ultra-fast, lightweight self-hosted cloud built in Rust. It gives you files, sharing, previews, trash, search, photos, plus calendars and contacts over WebDAV, CalDAV, and CardDAV, with OIDC SSO, per-user quotas, and shared links. OxiCloud needs an EXTERNAL PostgreSQL database (it has no built-in DB) so install a PostgreSQL container first. The schema is created automatically on first start. There is no default login: open the WebUI after the first start and create your admin account.</Overview>
+
+  <Requires>An external PostgreSQL database is required. Install a PostgreSQL container (for example the official postgres image from Community Applications), create a database and a user, then fill in the Database Connection String field before starting OxiCloud. On first start, open the WebUI and create your admin account.</Requires>
+
+  <ExtraSearchTerms>cloud storage files nextcloud alternative owncloud webdav caldav carddav rust self-hosted oidc sso photos calendar contacts office</ExtraSearchTerms>
+
+  <!-- ===================== PORTS ===================== -->
+  <Config Name="WebUI Port"
+          Target="8086"
+          Default="8086"
+          Mode="tcp"
+          Type="Port"
+          Display="always"
+          Required="true"
+          Description="Host port mapped to the OxiCloud web interface. Browse to http://[UNRAID-IP]:[this port] to reach OxiCloud.">8086</Config>
+
+  <!-- ===================== REQUIRED VARIABLES ===================== -->
+  <Config Name="Database Connection String"
+          Target="OXICLOUD_DB_CONNECTION_STRING"
+          Default="postgres://oxicloud:oxicloud@HOST-IP:5432/oxicloud"
+          Mode=""
+          Type="Variable"
+          Display="always"
+          Required="true"
+          Description="PostgreSQL connection string. OxiCloud has no built-in database so it needs an external PostgreSQL container. After installing PostgreSQL, create a database and a role both named oxicloud, then replace HOST-IP with that container address or the Unraid host IP. Example postgres://oxicloud:yourpassword@192.168.1.10:5432/oxicloud . The schema is created automatically on first start.">postgres://oxicloud:oxicloud@HOST-IP:5432/oxicloud</Config>
+
+  <!-- ===================== REQUIRED DATA VOLUME ===================== -->
+  <Config Name="Storage"
+          Target="/app/storage"
+          Default="/mnt/user/appdata/oxicloud"
+          Mode="rw"
+          Type="Path"
+          Display="always"
+          Required="true"
+          Description="Holds all user files (the content-addressable blob store), the auto-generated JWT secret, the full-text search index, and the Tailscale state directory. Must persist across restarts and image updates. For a large file library you can point this at an array share such as /mnt/user/oxicloud instead of the cache-backed appdata path.">/mnt/user/appdata/oxicloud</Config>
+
+  <!-- ===================== NETWORK BINDING (do not change) ===================== -->
+  <!-- OxiCloud defaults to binding 127.0.0.1, which is loopback-only and makes the
+       mapped port unreachable from outside the container. Forcing 0.0.0.0 here is what
+       lets Unraid's port mapping (and the WebUI link) actually connect. -->
+  <Config Name="Bind Address"
+          Target="OXICLOUD_SERVER_HOST"
+          Default="0.0.0.0"
+          Mode=""
+          Type="Variable"
+          Display="advanced-hide"
+          Required="true"
+          Description="Interface OxiCloud binds inside the container. Must stay 0.0.0.0 or the container becomes unreachable through the mapped port. Do not change.">0.0.0.0</Config>
+
+  <Config Name="Internal Server Port"
+          Target="OXICLOUD_SERVER_PORT"
+          Default="8086"
+          Mode=""
+          Type="Variable"
+          Display="advanced-hide"
+          Required="true"
+          Description="Port OxiCloud listens on inside the container. Keep it matched to the container side of the WebUI Port mapping above (8086). Change both together if you remap it.">8086</Config>
+
+  <!-- ===================== OPTIONAL VARIABLES ===================== -->
+  <Config Name="JWT Secret"
+          Target="OXICLOUD_JWT_SECRET"
+          Default=""
+          Mode=""
+          Type="Variable"
+          Display="advanced"
+          Required="false"
+          Description="Secret that signs session tokens (HS256). Leave blank to let OxiCloud generate a strong one on first start and persist it inside the Storage volume as .jwt_secret, which survives restarts. Set your own (minimum 32 characters) only if you want a fixed value across redeployments. Generate one with: openssl rand -hex 32">
+  </Config>
+
+  <Config Name="Public Base URL"
+          Target="OXICLOUD_BASE_URL"
+          Default=""
+          Mode=""
+          Type="Variable"
+          Display="advanced"
+          Required="false"
+          Description="External URL clients use to reach OxiCloud, including the scheme. Set this when access goes through a reverse proxy, a custom domain, or a Tailscale hostname so generated share links and OIDC redirects are correct. Example https://oxicloud.your-tailnet.ts.net or https://cloud.example.com . Leave blank for plain LAN access by IP.">
+  </Config>
+
+  <Config Name="Disable Open Registration"
+          Target="OXICLOUD_DISABLE_REGISTRATION"
+          Default="false"
+          Mode=""
+          Type="Variable"
+          Display="advanced"
+          Required="false"
+          Description="Set to true to block public self-registration once you have created your accounts. Recommended for an internet-exposed instance. Leave false while setting up.">false</Config>
+
+  <Config Name="Timezone"
+          Target="TZ"
+          Default=""
+          Mode=""
+          Type="Variable"
+          Display="advanced"
+          Required="false"
+          Description="Container timezone, used for log timestamps. tzdata is installed in the image. Example Europe/Madrid or America/New_York. Leave blank for UTC.">
+  </Config>
+
+  <Description>
+    OxiCloud is an ultra-fast, secure, and lightweight self-hosted cloud built in Rust. It targets self-hosters, home labs, and small teams who want the useful parts of a cloud suite without the operational drag of a heavy PHP stack: files, previews, sharing, trash, search, favorites, and recent items, plus calendars and contacts over standard WebDAV, CalDAV, and CardDAV, with OIDC SSO, per-user quotas, roles, and shared links.
+
+    REQUIRED: EXTERNAL POSTGRESQL
+    OxiCloud stores its metadata in PostgreSQL and has no embedded database. Before starting OxiCloud you must run a PostgreSQL container and point the Database Connection String at it.
+
+    1. Install a PostgreSQL container from Community Applications (the official postgres image works well).
+    2. Give it a database and a role. The simplest setup is a database named oxicloud owned by a role named oxicloud with a password you choose.
+    3. In this template set the Database Connection String to postgres://oxicloud:yourpassword@HOST-IP:5432/oxicloud where HOST-IP is the PostgreSQL container address or the Unraid host IP.
+    4. The database schema and all migrations are applied automatically by OxiCloud the first time it starts. No manual import is needed.
+
+    FIRST-RUN SETUP
+    There is no default username or password. After the container starts, open the WebUI and create the first admin account through the sign-up screen. Once your accounts exist you can set Disable Open Registration to true to lock down sign-ups.
+
+    PERSISTENCE
+    Everything OxiCloud needs to keep lives under the Storage volume: the blob store with your files, the auto-generated .jwt_secret (so sessions survive restarts), the search index, and the Tailscale state directory. Keep this volume backed up. For a large library you can map it to an array share rather than the cache-backed appdata path.
+
+    TAILSCALE
+    This template supports Unraid's built-in Tailscale integration so the container can join your tailnet as its own device. To enable it, edit the container, switch to Advanced View, toggle Use Tailscale on, set a hostname, and Apply. The template already declares the Tailscale State directory inside the Storage volume, so the machine identity persists across updates and you will not hit the Couldn't detect persistent Docker directory error. After applying, open the container log and click the authentication link to approve it on your tailnet. When reaching OxiCloud over a Tailscale hostname, also set the Public Base URL field so share links and redirects use the right address.
+
+    REVERSE PROXY AND SSO
+    Set Public Base URL to your external address when serving OxiCloud through a reverse proxy or a domain. OIDC SSO and office editing (WOPI) are configured through additional OXICLOUD_ environment variables. See the project documentation for the full list.
+
+    Project: https://github.com/AtalayaLabs/OxiCloud
+  </Description>
+</Container>
